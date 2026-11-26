@@ -1,0 +1,61 @@
+%%{init: {"theme":"neutral","sequence":{"mirrorActors":true,"actorMargin":35,"messageMargin":20,"noteMargin":8,"wrap":false,"messageFontSize":16,"actorFontSize":16,"noteFontSize":15}}}%%
+sequenceDiagram
+    actor U as Interface bancária
+    participant A as API Spring Boot
+    participant F as Apache Fineract
+    participant N as Nó Besu
+    participant S as StatementRegistry
+    participant B as BankRegistry
+
+    rect rgb(237,242,248)
+        Note over U,F: Fase 1 — Obtenção dos dados financeiros
+        U->>A: POST /api/v1/statements/issue (conta, período, tipo A/B)
+        A->>F: Consulta conta e movimentos via REST
+        F-->>A: Dados financeiros
+    end
+
+    rect rgb(237,245,240)
+        Note over U,F: Fase 2 — Certificação criptográfica
+        opt Extracto Tipo A
+            A->>A: Calcula SHA-256 dos movimentos em CBOR
+        end
+        A->>A: Prepara payload A/B com issuedAt e serializa em CBOR
+        A->>A: Calcula documentHash (SHA-256)
+        A->>A: Assina com ECDSA e prefixo Ethereum
+        Note over A,F: Chave operacional configurada no servidor
+        opt Extracto Tipo B
+            A->>A: Comprime payload serializado com ZLIB
+        end
+        A->>A: Constrói envelope CBOR
+        A->>A: Valida capacidade e codificação QR (Byte, ECC M)
+        break Envelope excede a capacidade
+            A-->>U: HTTP 400 — Emissão rejeitada sem ancoragem
+        end
+    end
+
+    rect rgb(248,245,233)
+        Note over A,B: Fase 3 — Ancoragem na blockchain
+        A->>N: Submete registerStatement(documentHash) via Web3j
+        N->>S: Executa transacção assinada
+        S->>B: validateOperationalKey(msg.sender)
+        B-->>S: isValid e bankId
+        alt Chave autorizada e hash não registado
+            S->>S: Regista hash, banco, endereço operacional e timestamp
+            S-->>N: Sucesso (evento StatementRegistered)
+            N-->>A: Recibo de sucesso após confirmação QBFT
+        else Operação rejeitada
+            S-->>N: Reverte transacção
+            N-->>A: Recibo de falha
+        end
+    end
+
+    alt Ancoragem confirmada
+        rect rgb(241,237,247)
+            Note over U,A: Fase 4 — Geração documental
+            A->>A: Gera QR Code dos bytes do envelope
+            A->>A: Incorpora QR Code no PDF
+            A-->>U: PDF certificado (Base64), envelope e txHash
+        end
+    else Falha de ancoragem
+        A-->>U: Resposta de erro
+    end

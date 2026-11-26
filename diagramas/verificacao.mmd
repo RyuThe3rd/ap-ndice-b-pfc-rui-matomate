@@ -1,0 +1,67 @@
+%%{init: {"theme":"neutral","sequence":{"mirrorActors":false,"actorMargin":35,"messageMargin":18,"noteMargin":8,"wrap":false,"messageFontSize":16,"actorFontSize":16,"noteFontSize":15}}}%%
+sequenceDiagram
+    actor V as Verificador
+    participant F as Flutter PWA
+    participant A as API Spring Boot
+    participant N as Nó Besu
+    participant S as StatementRegistry
+    participant B as BankRegistry
+    rect rgb(237, 242, 247)
+        Note over V,F: Fase 1 — Leitura e interpretação do QR Code
+        V->>F: Selecciona banco e lê QR Code
+        F->>F: Recupera bytes binários (rawDecodedBytes)
+        Note over V,F: Capturas sem bytes legíveis são ignoradas
+        F->>F: Descodifica envelope CBOR; valida versões, tipo,<br/>compressão, bytes e assinatura de 65 bytes
+        alt Tipo B — compressão ZLIB
+            F->>F: Descomprime com verificação e limite de 512 KiB
+        else Tipo A — sem compressão
+            F->>F: Preserva os bytes do payload
+        end
+        F->>F: Descodifica e valida a estrutura posicional A/B
+        F->>F: Confere versões e tipo entre envelope e payload
+        break Envelope ou payload inválido
+            F-->>V: Não foi possível verificar o extracto
+        end
+        F->>F: Calcula SHA-256 sobre os bytes CBOR originais
+    end
+    rect rgb(246, 243, 233)
+        Note over F,B: Fase 2 — Consulta da prova blockchain
+        F->>A: GET /api/v1/documents/verify/{documentHash}
+        A->>N: Web3j / JSON-RPC (eth_call)
+        N->>S: verifyStatementWithStatus(hash)
+        opt Prova encontrada
+            S->>B: verifyHistoricalStatus(<br/>chave, bankId, timestamp)
+            B-->>S: Validade histórica e<br/>comprometimento
+        end
+        S-->>N: Registo e estado histórico
+        N-->>A: Resultado da consulta
+        A->>A: Determina status do registo
+        A-->>F: HTTP 200: registo e status; ou erro HTTP
+        break Erro HTTP, comunicação ou resposta inválida
+            F-->>V: Não foi possível verificar o extracto
+        end
+    end
+    rect rgb(234, 243, 238)
+        Note over V,F: Fase 3 — Validação criptográfica e classificação
+        F->>F: Verifica, por ordem: nome do banco no payload,<br/>exists e bankId do registo
+        break Primeira incompatibilidade ou prova inexistente
+            F-->>V: Extracto inválido
+        end
+        F->>F: Aplica prefixo Ethereum e Keccak-256 ao hash
+        F->>F: Recupera signatário (ecRecover) e compara<br/>com a chave operacional registada
+        break Assinatura inválida ou chave esperada inválida
+            F-->>V: Extracto inválido
+        end
+        F->>F: Verifica historicalKeyValid
+        break Chave não autorizada na ancoragem
+            F-->>V: Extracto inválido
+        end
+        alt affectedByCompromise = true
+            F-->>V: Autenticidade em revisão
+        else status diferente de ANCHOR_VALID
+            F-->>V: Extracto inválido
+        else status = ANCHOR_VALID
+            F-->>V: Validação bem-sucedida
+        end
+        Note over V,F: A aplicação apresenta os dados recuperados;<br/>no Tipo B, disponibiliza o histórico de movimentos.<br/>O resultado deve orientar a comparação com o extracto.
+    end
