@@ -1,67 +1,119 @@
-%%{init: {"theme":"neutral","sequence":{"mirrorActors":false,"actorMargin":35,"messageMargin":18,"noteMargin":8,"wrap":false,"messageFontSize":16,"actorFontSize":16,"noteFontSize":15}}}%%
+%%{init: {
+  
+  "sequence": {
+    "mirrorActors": true,
+    "actorMargin": 60,
+    "messageMargin": 40,
+    "diagramMarginX": 30,
+    "diagramMarginY": 20
+  },
+  "themeVariables": {
+    "fontFamily": "Arial",
+    "background": "#ffffff",
+    "actorBkg": "#e1eaf3",
+    "actorBorder": "#8097ad",
+    "actorTextColor": "#26343e",
+    "actorLineColor": "#91a0ab",
+    "signalColor": "#62717d",
+    "signalTextColor": "#26343e",
+    "labelBoxBkgColor": "#ffffff",
+    "labelBoxBorderColor": "#a3b0ba",
+    "labelTextColor": "#26343e",
+    "loopTextColor": "#26343e",
+    "noteBkgColor": "#ffffff",
+    "noteBorderColor": "#b8c4cb",
+    "noteTextColor": "#26343e"
+  },
+  "themeCSS": ".loopLine { fill: none !important; } .actor-line { stroke: #91a0ab !important; stroke-dasharray: 6 5; }"
+}}%%
+
 sequenceDiagram
     actor V as Verificador
-    participant F as Flutter PWA
-    participant A as API Spring Boot
-    participant N as Nó Besu
-    participant S as StatementRegistry
-    participant B as BankRegistry
+    participant PWA as Flutter PWA
+    participant API as API Spring Boot
+    participant BESU as Nó Besu
+    participant SR as StatementRegistry
+    participant BR as BankRegistry
+
     rect rgb(237, 242, 247)
-        Note over V,F: Fase 1 — Leitura e interpretação do QR Code
-        V->>F: Selecciona banco e lê QR Code
-        F->>F: Recupera bytes binários (rawDecodedBytes)
-        Note over V,F: Capturas sem bytes legíveis são ignoradas
-        F->>F: Descodifica envelope CBOR; valida versões, tipo,<br/>compressão, bytes e assinatura de 65 bytes
+        Note over V,BR: Fase 1 — Leitura e interpretação do QR Code
+
+        V->>PWA: Selecciona banco e lê QR Code
+        PWA->>PWA: Recupera bytes binários (rawDecodedBytes)
+
+        Note over V,PWA: Capturas sem bytes legíveis são ignoradas
+
+        PWA->>PWA: Descodifica envelope CBOR<br/>Valida versões, tipo, compressão,<br/>bytes e assinatura de 65 bytes
+
         alt Tipo B — compressão ZLIB
-            F->>F: Descomprime com verificação e limite de 512 KiB
+            PWA->>PWA: Descomprime com verificação<br/>e limite de 512 KiB
         else Tipo A — sem compressão
-            F->>F: Preserva os bytes do payload
+            PWA->>PWA: Preserva os bytes do payload
         end
-        F->>F: Descodifica e valida a estrutura posicional A/B
-        F->>F: Confere versões e tipo entre envelope e payload
+
+        PWA->>PWA: Descodifica e valida<br/>a estrutura posicional A/B
+        PWA->>PWA: Confere versões e tipo<br/>entre envelope e payload
+
         break Envelope ou payload inválido
-            F-->>V: Não foi possível verificar o extracto
+            PWA-->>V: Não foi possível verificar o extracto
         end
-        F->>F: Calcula SHA-256 sobre os bytes CBOR originais
+
+        PWA->>PWA: Calcula SHA-256 sobre<br/>os bytes CBOR originais
     end
+
     rect rgb(246, 243, 233)
-        Note over F,B: Fase 2 — Consulta da prova blockchain
-        F->>A: GET /api/v1/documents/verify/{documentHash}
-        A->>N: Web3j / JSON-RPC (eth_call)
-        N->>S: verifyStatementWithStatus(hash)
+        Note over V,BR: Fase 2 — Consulta da prova blockchain
+
+        PWA->>API: GET /api/v1/documents/verify/{documentHash}
+        API->>BESU: Web3j / JSON-RPC (eth_call)
+        BESU->>SR: verifyStatementWithStatus(hash)
+
         opt Prova encontrada
-            S->>B: verifyHistoricalStatus(<br/>chave, bankId, timestamp)
-            B-->>S: Validade histórica e<br/>comprometimento
+            SR->>BR: verifyHistoricalStatus(<br/>chave, bankId, timestamp)
+            BR-->>SR: Validade histórica<br/>e comprometimento
         end
-        S-->>N: Registo e estado histórico
-        N-->>A: Resultado da consulta
-        A->>A: Determina status do registo
-        A-->>F: HTTP 200: registo e status; ou erro HTTP
+
+        SR-->>BESU: Registo e estado histórico
+        BESU-->>API: Resultado da consulta
+
+        API->>API: Determina status do registo
+        API-->>PWA: HTTP 200 — registo e status<br/>ou erro HTTP
+
         break Erro HTTP, comunicação ou resposta inválida
-            F-->>V: Não foi possível verificar o extracto
+            PWA-->>V: Não foi possível verificar o extracto
         end
     end
+
     rect rgb(234, 243, 238)
-        Note over V,F: Fase 3 — Validação criptográfica e classificação
-        F->>F: Verifica, por ordem: nome do banco no payload,<br/>exists e bankId do registo
+        Note over V,BR: Fase 3 — Validação criptográfica e classificação
+
+        PWA->>PWA: Verifica, por ordem:<br/>nome do banco no payload,<br/>exists e bankId do registo
+
         break Primeira incompatibilidade ou prova inexistente
-            F-->>V: Extracto inválido
+            PWA-->>V: Extracto inválido
         end
-        F->>F: Aplica prefixo Ethereum e Keccak-256 ao hash
-        F->>F: Recupera signatário (ecRecover) e compara<br/>com a chave operacional registada
+
+        PWA->>PWA: Aplica prefixo Ethereum<br/>e Keccak-256 ao hash
+
+        PWA->>PWA: Recupera signatário (ecRecover)<br/>e compara com a chave operacional registada
+
         break Assinatura inválida ou chave esperada inválida
-            F-->>V: Extracto inválido
+            PWA-->>V: Extracto inválido
         end
-        F->>F: Verifica historicalKeyValid
+
+        PWA->>PWA: Verifica historicalKeyValid
+
         break Chave não autorizada na ancoragem
-            F-->>V: Extracto inválido
+            PWA-->>V: Extracto inválido
         end
+
         alt affectedByCompromise = true
-            F-->>V: Autenticidade em revisão
+            PWA-->>V: Autenticidade em revisão
         else status diferente de ANCHOR_VALID
-            F-->>V: Extracto inválido
+            PWA-->>V: Extracto inválido
         else status = ANCHOR_VALID
-            F-->>V: Validação bem-sucedida
+            PWA-->>V: Validação bem-sucedida
         end
-        Note over V,F: A aplicação apresenta os dados recuperados;<br/>no Tipo B, disponibiliza o histórico de movimentos.<br/>O resultado deve orientar a comparação com o extracto.
+
+        Note over V,PWA: A aplicação apresenta os dados recuperados.<br/>No Tipo B, disponibiliza o histórico de movimentos.<br/>O resultado deve orientar a comparação com o extracto.
     end

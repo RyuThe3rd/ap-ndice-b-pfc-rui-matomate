@@ -1,4 +1,4 @@
-%%{init: {"theme":"neutral","sequence":{"mirrorActors":false,"actorMargin":35,"messageMargin":20,"noteMargin":8,"wrap":false,"messageFontSize":16,"actorFontSize":16,"noteFontSize":15}}}%%
+%%{init: {"sequence":{"mirrorActors":true,"actorMargin":35,"messageMargin":20,"noteMargin":8,"wrap":true,"messageFontSize":16,"actorFontSize":16,"noteFontSize":15}}}%%
 sequenceDiagram
     actor C as Caixa (interface bancária)
     participant M as Microsserviço de certificação
@@ -20,18 +20,18 @@ sequenceDiagram
         Note over M,H: Fase 2 — Certificação e selecção automática
         M->>M: Prepara payload Tipo B com issuedAt e serializa em CBOR
         M->>M: Calcula documentHash (SHA-256)
-        M->>H: Solicita assinatura do documentHash (esquema Ethereum)
+        M->>H: Solicita assinatura do documentHash<br/>(esquema Ethereum)
         H-->>M: Assinatura ECDSA (65 bytes)
         M->>M: Comprime payload CBOR com ZLIB
         M->>M: Constrói envelope Tipo B
-        M->>M: Valida capacidade e codificação QR (Byte, ECC M)
+        M->>M: Valida capacidade e codificação QR<br/>(Byte, ECC M)
         alt Envelope Tipo B admissível
             M->>M: Selecciona Tipo B
         else Envelope Tipo B excede a capacidade
             M->>M: Calcula hash CBOR dos movimentos
             M->>M: Prepara payload Tipo A com issuedAt e serializa em CBOR
             M->>M: Calcula novo documentHash (SHA-256)
-            M->>H: Solicita assinatura do novo documentHash (esquema Ethereum)
+            M->>H: Solicita assinatura do novo documentHash<br/>(esquema Ethereum)
             H-->>M: Nova assinatura ECDSA (65 bytes)
             M->>M: Constrói envelope Tipo A sem compressão
             M->>M: Valida capacidade e codificação QR (Byte, ECC M)
@@ -46,12 +46,12 @@ sequenceDiagram
             Note over M,B: Fase 3 — Ancoragem blockchain
             M->>H: Solicita assinatura da transacção blockchain
             H-->>M: Transacção assinada com chave operacional
-            M->>N: Submete registerStatement(documentHash) via JSON-RPC
+            M->>N: Submete registerStatement(documentHash)<br/>via JSON-RPC
             N->>S: Executa transacção
             S->>B: validateOperationalKey(msg.sender)
             B-->>S: Autorização e bankId
             alt Chave autorizada e hash não registado
-                S->>S: Regista hash, banco, endereço e timestamp
+                S->>S: Regista hash, banco,<br/>endereço e timestamp
                 S-->>N: Sucesso (evento StatementRegistered)
                 N-->>M: Recibo de sucesso após confirmação QBFT
             else Chave não autorizada ou hash já registado
@@ -63,10 +63,10 @@ sequenceDiagram
             rect rgb(245, 237, 255)
                 Note over C,D: Fase 4 — Geração documental
                 M->>D: Envia dados financeiros e envelope seleccionado
-                D->>D: Gera QR Code a partir dos bytes do envelope
+                D->>D: Gera QR Code a partir dos<br/>bytes do envelope
                 D->>D: Incorpora QR Code no PDF
                 D-->>M: Extracto certificado (PDF)
-                M-->>C: Disponibiliza extracto com certificação Tipo A ou B
+                M-->>C: Disponibiliza extracto com<br/>certificação Tipo A ou B
             end
         else Falha de ancoragem
             M-->>C: Comunica falha de emissão certificada
